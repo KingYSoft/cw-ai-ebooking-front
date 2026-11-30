@@ -105,7 +105,7 @@
 </template>
 
 <script setup>
-  import { computed, nextTick, ref } from 'vue'
+  import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
   import { useDisplay, useLocale } from 'vuetify'
   import { emailBookingDetail, emailBookingQueryPage } from '@/api/email-booking'
   import FDataTableFooter from '@/components/FDataTableFooter.vue'
@@ -115,6 +115,7 @@
   import PageFilterBar from '@/components/PageFilterBar.vue'
   import { useLayoutCols } from '@/composables/useLayoutCols'
   import { useAppStore } from '@/stores/app'
+  import { createPoller } from '@/utils/poll'
 
   defineOptions({ name: 'Email' })
   definePage({
@@ -222,10 +223,20 @@
     return payload
   }
 
-  const queryData = async () => {
-    cardLoading.value = true
+  let disposed = false
+
+  const queryData = async ({ silent = false } = {}) => {
+    if (disposed) {
+      return
+    }
+    if (!silent) {
+      cardLoading.value = true
+    }
     try {
       const { success, data } = await emailBookingQueryPage(buildQueryPayload())
+      if (disposed) {
+        return
+      }
       skeletonLoading.value = false
       if (success && data) {
         tblItems.value = (data.items ?? []).map(mapEmailRow)
@@ -235,22 +246,35 @@
         totalCount.value = 0
       }
       nextTick(() => {
+        if (disposed) {
+          return
+        }
         refTableLayout.value?.initHeaders?.()
         refTableLayout.value?.initScrollListener?.()
       })
     } catch (error) {
+      if (disposed) {
+        return
+      }
       console.error('Query email booking failed:', error)
       skeletonLoading.value = false
       tblItems.value = []
       totalCount.value = 0
     } finally {
-      cardLoading.value = false
+      if (!silent && !disposed) {
+        cardLoading.value = false
+      }
     }
   }
+
+  const poller = createPoller(() => queryData({ silent: true }), 15_000, {
+    shouldSkip: () => disposed || cardLoading.value,
+  })
 
   function onSearch() {
     pageObj.value.pageIndex = 1
     queryData()
+    poller.restart()
   }
 
   async function openDetail(item) {
@@ -289,6 +313,12 @@
   }
 
   queryData()
+  poller.start()
+
+  onBeforeUnmount(() => {
+    disposed = true
+    poller.stop()
+  })
 </script>
 
 <style scoped>
