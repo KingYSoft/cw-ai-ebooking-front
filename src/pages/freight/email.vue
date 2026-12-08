@@ -325,7 +325,14 @@
   .email-subject {
     justify-content: flex-start;
     max-width: 100%;
+    height: auto;
+    min-height: auto;
+    min-width: 0;
     padding-inline: 0;
+    font-size: inherit;
+    font-weight: inherit;
+    letter-spacing: inherit;
+    line-height: inherit;
     text-transform: none;
   }
 
